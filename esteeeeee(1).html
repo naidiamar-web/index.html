@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASCII Lily Bouquet</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #000;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+      font-family: 'Consolas', 'Courier New', monospace;
+    }
+    pre {
+      font-size: clamp(2.8px, 0.56vw, 5.2px);
+      line-height: 0.90;
+      letter-spacing: 0.1px;
+      font-weight: 700;
+      white-space: pre;
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <pre id="out"></pre>
+  <script>
+    const W = 280, H = 152;
+    const out = document.getElementById('out');
+
+    // 11 lirios distribuidos de forma orgánica alternando morado ('purple') y negro ('black') armónicamente
+    const flowers = [
+      { x: 140, y: 26, r: 21, theme: 'purple', rot: 0.15, phase: 0.0 },
+      { x: 102, y: 36, r: 19, theme: 'black',  rot: 0.52, phase: 0.6 },
+      { x: 178, y: 36, r: 19, theme: 'black',  rot: 0.85, phase: 1.2 },
+      { x: 74,  y: 56, r: 20, theme: 'purple', rot: 0.30, phase: 1.8 },
+      { x: 140, y: 53, r: 23, theme: 'black',  rot: 0.68, phase: 2.4 },
+      { x: 206, y: 56, r: 20, theme: 'purple', rot: 0.10, phase: 3.0 },
+      { x: 96,  y: 78, r: 21, theme: 'purple', rot: 0.45, phase: 3.6 },
+      { x: 184, y: 78, r: 21, theme: 'purple', rot: 0.92, phase: 4.2 },
+      { x: 140, y: 84, r: 22, theme: 'black',  rot: 0.22, phase: 4.8 },
+      { x: 114, y: 98, r: 18, theme: 'black',  rot: 0.74, phase: 5.4 },
+      { x: 166, y: 98, r: 18, theme: 'purple', rot: 0.40, phase: 6.0 }
+    ];
+
+    let start = null;
+    function frame(ts) {
+      if (!start) start = ts;
+      const t = (ts - start) / 1000;
+
+      // Ritmo exacto del vídeo: tallos (0-1.1s), capullos (1.0-1.8s), apertura completa (1.8-4.5s)
+      const grow = Math.min(1, t / 1.1);
+      const bud = Math.max(0, Math.min(1, (t - 1.0) / 0.75));
+      const rawBloom = Math.max(0, Math.min(1, (t - 1.75) / 2.7));
+      const bloom = 1 - Math.pow(1 - rawBloom, 2.2);
+      const sway = Math.sin(t * 2.0) * 2.2;
+
+      const grid = Array.from({ length: H }, () => Array(W).fill(' '));
+      const cols = Array.from({ length: H }, () => Array(W).fill(''));
+      const zbuf = Array.from({ length: H }, () => Array(W).fill(-999));
+
+      function plot(x, y, ch, col, z) {
+        const ix = Math.round(x), iy = Math.round(y);
+        if (ix >= 0 && ix < W && iy >= 0 && iy < H && z >= zbuf[iy][ix]) {
+          zbuf[iy][ix] = z;
+          grid[iy][ix] = ch;
+          cols[iy][ix] = col;
+        }
+      }
+
+      // 1. Tallos suaves y continuos (sin cortes ni rayas sueltas) y hojas finas arqueadas
+      flowers.forEach((f, idx) => {
+        const rootX = 140 + (idx - 5) * 1.4;
+        const rootY = 148;
+        const topX = f.x + sway;
+        const topY = f.y;
+        const steps = 180;
+
+        for (let i = 0; i <= steps * grow; i++) {
+          const p = i / steps;
+          const curve = Math.sin(p * Math.PI) * (f.x - 140) * 0.14;
+          const sx = rootX + (topX - rootX) * p + curve;
+          const sy = rootY + (topY - rootY) * p;
+          const stemCol = p > 0.65 ? '#65a30d' : (p > 0.3 ? '#4d7c0f' : '#365314');
+
+          // Tallo continuo de 2 caracteres de grosor para que se vea liso y orgánico
+          plot(sx, sy, ':', stemCol, 2);
+          plot(sx + 0.6, sy, '.', '#84cc16', 1.9);
+
+          // Hojitas lanceoladas finas y suaves a lo largo de los tallos
+          if (i > 24 && i < 145 && i % 34 === (idx * 7) % 34) {
+            const dir = (idx + i) % 2 === 0 ? 1 : -1;
+            const leafLen = 22 + (1 - p) * 10;
+            for (let l = 0; l <= leafLen; l += 0.45) {
+              const lt = l / leafLen;
+              const lx = sx + dir * l * 0.95;
+              const ly = sy - l * 0.32 + Math.pow(lt, 2.1) * 7.5;
+              const lCol = lt > 0.7 ? '#a3e635' : (lt > 0.35 ? '#65a30d' : '#3f6212');
+              plot(lx, ly, lt > 0.82 ? '.' : ':', lCol, 3);
+              if (lt > 0.15 && lt < 0.75) {
+                plot(lx, ly + 0.5, '.', '#3f6212', 2.8);
+              }
+            }
+          }
+        }
+      });
+
+      // 2. Capullos y apertura en lirios reales de 6 pétalos afilados con centro detallado
+      if (bud > 0) {
+        flowers.forEach((f, idx) => {
+          const cx = f.x + sway + Math.sin(t * 2.4 + f.phase) * 0.7;
+          const cy = f.y + Math.cos(t * 1.9 + f.phase) * 0.5;
+          const zBase = 20 + idx * 5;
+
+          if (bloom < 0.06) {
+            // Capullo cerrado alargado y puntiagudo con sépalos verdes en la base
+            const bh = 9.5 * bud;
+            const bw = 3.8 * bud;
+            for (let dy = -bh; dy <= bh; dy += 0.35) {
+              const normY = dy / bh;
+              const w = Math.sin(Math.acos(Math.max(-1, Math.min(1, normY)))) * bw * (1 - normY * 0.25);
+              for (let dx = -w; dx <= w; dx += 0.35) {
+                let col;
+                if (normY > 0.55) col = '#65a30d';
+                else if (f.theme === 'purple') col = normY < -0.45 ? '#e9d5ff' : '#9333ea';
+                else col = normY < -0.45 ? '#d4d4d8' : '#3f3f46';
+                plot(cx + dx * 1.65, cy + dy, Math.abs(dx) > w * 0.75 ? '.' : '*', col, zBase);
+              }
+            }
+          } else {
+            // Lirio realista de 6 pétalos lanceolados (3 exteriores + 3 interiores)
+            const curR = f.r * (0.42 + 0.58 * bloom);
+
+            for (let p = 0; p < 6; p++) {
+              const isInner = p % 2 === 1;
+              const pAngle = f.rot + (p * Math.PI) / 3 + Math.sin(t * 1.5 + f.phase) * 0.03;
+              const pLen = curR * (isInner ? 0.94 : 1.04);
+              const maxHalfW = pLen * (isInner ? 0.27 : 0.23);
+
+              const cosA = Math.cos(pAngle);
+              const sinA = Math.sin(pAngle);
+
+              // Recorrer longitudinalmente desde el centro (u=0) hasta la punta afilada (u=1)
+              for (let u = 0.04; u <= 1.0; u += 0.016) {
+                // Perfil afilado real de pétalo de lirio: estrecho en base, ancho en 0.45, punta fina en 1.0
+                const profile = Math.pow(Math.sin(Math.pow(u, 0.72) * Math.PI), 0.85) * (1 - 0.32 * Math.pow(u, 2.5));
+                const halfW = maxHalfW * profile;
+                const stepV = Math.max(0.15, halfW / 14);
+
+                for (let v = -halfW; v <= halfW; v += stepV) {
+                  const normV = halfW > 0 ? v / halfW : 0; // -1 borde izq, 0 nervio central, +1 borde der
+
+                  // Ligera curvatura orgánica del pétalo
+                  const bend = Math.sin(u * Math.PI) * 0.6 * (isInner ? -1 : 1);
+                  const localX = u * pLen;
+                  const localY = v + bend;
+
+                  // Rotación 2D y corrección de aspecto de carácter (1.85x ancho)
+                  const px = cx + (localX * cosA - localY * sinA) * 1.85;
+                  const py = cy + (localX * sinA + localY * cosA) * 0.95;
+
+                  const isEdge = Math.abs(normV) > 0.84 || u > 0.93;
+                  const isMidrib = Math.abs(normV) < 0.11 && u > 0.14 && u < 0.88;
+                  const isThroat = u < 0.26;
+
+                  // Pecas/motas características del lirio en la zona media-baja
+                  const speckHash = Math.sin(u * 91.7 + v * 47.3 + p * 19.1) * 43758.54;
+                  const speck = (speckHash - Math.floor(speckHash)) > 0.91 && u > 0.18 && u < 0.62 && Math.abs(normV) < 0.68;
+
+                  let ch = ':';
+                  if (isEdge) ch = '.';
+                  else if (isMidrib) ch = '*';
+                  else if (speck) ch = '·';
+                  else if (isThroat) ch = '#';
+                  else ch = u > 0.68 ? ':' : '+';
+
+                  let col = '';
+                  if (f.theme === 'purple') {
+                    if (isThroat) col = '#2e1065';
+                    else if (speck) col = '#1e1b4b';
+                    else if (isEdge) col = '#f3e8ff';
+                    else if (isMidrib) col = '#e9d5ff';
+                    else if (u > 0.65) col = '#c084fc';
+                    else col = '#9333ea';
+                  } else {
+                    // Lirio negro aterciopelado con borde plata y nervio grafito brillante
+                    if (isThroat) col = '#09090b';
+                    else if (speck) col = '#000000';
+                    else if (isEdge) col = '#d4d4d8';
+                    else if (isMidrib) col = '#a1a1aa';
+                    else if (u > 0.65) col = '#52525b';
+                    else col = '#27272a';
+                  }
+
+                  const zDepth = zBase + (isInner ? 1.5 : 0.5) + (1 - Math.abs(normV)) * 0.4;
+                  plot(px, py, ch, col, zDepth);
+                }
+              }
+            }
+
+            // Centro detallado: pistilo central + 6 estambres largos arqueados con anteras brillantes
+            const stamenReach = curR * 0.46;
+            for (let s = 0; s < 6; s++) {
+              const sa = f.rot + (s * Math.PI) / 3 + 0.52;
+              for (let st = 0.08; st <= 1.0; st += 0.08) {
+                const dist = stamenReach * st;
+                const curveA = sa + Math.sin(st * Math.PI) * 0.18;
+                const sx = cx + Math.cos(curveA) * dist * 1.85;
+                const sy = cy + Math.sin(curveA) * dist * 0.95;
+
+                const isAnther = st >= 0.88;
+                const filCol = f.theme === 'purple' ? '#bef264' : '#a855f7';
+                const antCol = f.theme === 'purple' ? '#fef08a' : '#f3e8ff';
+
+                plot(sx, sy, isAnther ? '@' : '.', isAnther ? antCol : filCol, zBase + 3);
+                if (isAnther) {
+                  plot(sx + 0.7, sy, '*', antCol, zBase + 3);
+                }
+              }
+            }
+            // Pistilo central
+            plot(cx, cy, 'o', f.theme === 'purple' ? '#fde047' : '#d8b4fe', zBase + 3.5);
+          }
+        });
+      }
+
+      let html = '';
+      for (let y = 0; y < H; y++) {
+        let line = '';
+        let lastCol = '';
+        for (let x = 0; x < W; x++) {
+          const ch = grid[y][x];
+          if (ch === ' ') {
+            if (lastCol !== '') {
+              line += '</span>';
+              lastCol = '';
+            }
+            line += ' ';
+          } else {
+            const col = cols[y][x];
+            if (col !== lastCol) {
+              if (lastCol !== '') line += '</span>';
+              line += `<span style="color:${col}">`;
+              lastCol = col;
+            }
+            line += ch;
+          }
+        }
+        if (lastCol !== '') line += '</span>';
+        html += line + '\n';
+      }
+      out.innerHTML = html;
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
